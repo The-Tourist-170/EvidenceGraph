@@ -10,7 +10,7 @@ export const workerConcurrency = Object.freeze({
 
 export const defaultJobOptions = {
   attempts: 3,
-  backoff: { type: "exponential", delay: 1_000 },
+  backoff: { type: "exponential", delay: 15_000 },
   removeOnComplete: { age: 30 * 24 * 60 * 60, count: 10_000 },
   removeOnFail: { age: 30 * 24 * 60 * 60, count: 10_000 },
 };

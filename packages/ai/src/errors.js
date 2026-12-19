@@ -1,10 +1,17 @@
 export class IntegrationError extends Error {
-  constructor(code, message, { cause, retryable = false, details } = {}) {
+  constructor(
+    code,
+    message,
+    { cause, retryable = false, details, retryAfterMs } = {},
+  ) {
     super(message, { cause });
     this.name = "IntegrationError";
     this.code = code;
     this.retryable = retryable;
     this.details = details;
+    this.retryAfterMs = Number.isFinite(retryAfterMs)
+      ? Math.max(0, retryAfterMs)
+      : undefined;
   }
 }
 
@@ -47,14 +54,22 @@ export function classifyProviderError(error, { operation = "Provider" } = {}) {
     return new IntegrationError(
       "PROVIDER_RATE_LIMITED",
       `${operation} rate limit was reached.`,
-      { cause: error, retryable: true },
+      {
+        cause: error,
+        retryable: true,
+        retryAfterMs: error?.retryAfterMs,
+      },
     );
   }
   if (typeof status === "number" && status >= 500) {
     return new IntegrationError(
       "PROVIDER_UNAVAILABLE",
       `${operation} is temporarily unavailable.`,
-      { cause: error, retryable: true },
+      {
+        cause: error,
+        retryable: true,
+        retryAfterMs: error?.retryAfterMs,
+      },
     );
   }
   return new IntegrationError(

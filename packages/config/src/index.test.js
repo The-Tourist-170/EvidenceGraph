@@ -82,7 +82,7 @@ describe("worker configuration", () => {
     expect(getWorkerConfig({ NODE_ENV: "development" })).toEqual({
       researchConcurrency: 4,
       documentConcurrency: 2,
-      documentTimeoutSeconds: 300,
+      documentTimeoutSeconds: 900,
       lockDurationMs: 30_000,
       stalledIntervalMs: 30_000,
       cancellationPollIntervalMs: 100,

@@ -292,6 +292,7 @@ describe("Phase 2 Valkey and MinIO integration", () => {
       await waitFor(
         () => store.getTask(failOnce.id, owner),
         (value) => value.status === "completed",
+        30_000,
       );
       const retriedJob = await runtime.researchQueue.getJob(failOnce.id);
       expect(retriedJob.attemptsMade).toBe(2);
@@ -305,6 +306,7 @@ describe("Phase 2 Valkey and MinIO integration", () => {
       await waitFor(
         () => store.getTask(failing.id, owner),
         (value) => value.status === "failed",
+        90_000,
       );
       const retried = await store.retryTask(failing.id, owner);
       taskIds.push(retried.id);
@@ -347,6 +349,6 @@ describe("Phase 2 Valkey and MinIO integration", () => {
       );
       await store.deleteDocument(document.id, owner);
     },
-    60_000,
+    120_000,
   );
 });

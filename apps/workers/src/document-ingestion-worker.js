@@ -23,7 +23,7 @@ function createEmbeddingClientFromEnv(env) {
     );
     return null;
   }
-  return createEmbeddingClient({ config });
+  return createEmbeddingClient({ config, retryDelayMs: 1_000 });
 }
 
 export async function startDocumentIngestionWorker(options = {}) {

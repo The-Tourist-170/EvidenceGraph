@@ -66,6 +66,61 @@ describe("embedding client", () => {
     expect(calls).toBe(1);
   });
 
+  test("retries rate-limited query embeddings", async () => {
+    let calls = 0;
+    const client = createEmbeddingClient({
+      config,
+      retryDelayMs: 0,
+      fetchImpl: async () => {
+        calls += 1;
+        if (calls === 1) return response({ error: "rate limited" }, 429);
+        return response({ data: [{ embedding: [0.1, 0.2, 0.3] }] });
+      },
+    });
+    await expect(client.embedQuery("a")).resolves.toEqual([0.1, 0.2, 0.3]);
+    expect(calls).toBe(2);
+  });
+
+  test("honors provider Retry-After headers", async () => {
+    let calls = 0;
+    const started = performance.now();
+    const client = createEmbeddingClient({
+      config,
+      retryDelayMs: 0,
+      fetchImpl: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Response(JSON.stringify({ error: "rate limited" }), {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "0.01",
+            },
+          });
+        }
+        return response({ data: [{ embedding: [0.1, 0.2, 0.3] }] });
+      },
+    });
+    await expect(client.embedQuery("a")).resolves.toEqual([0.1, 0.2, 0.3]);
+    expect(calls).toBe(2);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(5);
+  });
+
+  test("surfaces rate-limit failures after exhausting retries", async () => {
+    let calls = 0;
+    const client = createEmbeddingClient({
+      config,
+      retryDelayMs: 0,
+      fetchImpl: async () => {
+        calls += 1;
+        return response({ error: "rate limited" }, 429);
+      },
+    });
+    const error = await client.embedQuery("a").catch((value) => value);
+    expect(error.code).toBe("PROVIDER_RATE_LIMITED");
+    expect(calls).toBe(3);
+  });
+
   test("requires a configuration", () => {
     expect(() => createEmbeddingClient({ config: null })).toThrow(
       IntegrationError,

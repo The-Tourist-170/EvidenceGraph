@@ -5,12 +5,26 @@ import { withRetry } from "./observability.js";
 
 const inputSchema = z.array(z.string().min(1).max(20_000));
 
+function parseRetryAfterMs(response) {
+  const header = response.headers?.get?.("retry-after");
+  if (!header) return undefined;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) {
+    return Math.max(0, Math.round(seconds * 1_000));
+  }
+  const timestamp = Date.parse(header);
+  if (Number.isFinite(timestamp)) {
+    return Math.max(0, timestamp - Date.now());
+  }
+  return undefined;
+}
+
 export function createEmbeddingClient({
   config = getEmbeddingConfig(),
   fetchImpl = globalThis.fetch,
   metrics,
   retries = 2,
-  retryDelayMs = 250,
+  retryDelayMs = 3_000,
 } = {}) {
   if (!config) {
     throw new IntegrationError(
@@ -19,6 +33,17 @@ export function createEmbeddingClient({
     );
   }
   const endpoint = `${config.baseUrl.replace(/\/+$/, "")}/embeddings`;
+
+  function withEmbeddingRetry(operation, signal) {
+    return withRetry(operation, {
+      retries,
+      baseDelayMs: retryDelayMs,
+      signal,
+      shouldRetry: (error) =>
+        error instanceof IntegrationError ? error.retryable : false,
+      onRetry: () => metrics?.recordRetry(),
+    });
+  }
 
   async function embedBatch(texts, { signal } = {}) {
     const input = inputSchema.max(config.batchSize).parse(texts);
@@ -37,6 +62,8 @@ export function createEmbeddingClient({
       if (!response.ok) {
         const error = new Error("Embedding provider request failed.");
         error.status = response.status;
+        const retryAfterMs = parseRetryAfterMs(response);
+        if (retryAfterMs !== undefined) error.retryAfterMs = retryAfterMs;
         throw classifyProviderError(error, {
           operation: "Embedding provider",
         });
@@ -99,24 +126,20 @@ export function createEmbeddingClient({
     const vectors = [];
     for (let index = 0; index < texts.length; index += config.batchSize) {
       const batch = texts.slice(index, index + config.batchSize);
-      const batchVectors = await withRetry(
+      const batchVectors = await withEmbeddingRetry(
         () => embedBatch(batch, { signal }),
-        {
-          retries,
-          baseDelayMs: retryDelayMs,
-          signal,
-          shouldRetry: (error) =>
-            error instanceof IntegrationError ? error.retryable : false,
-          onRetry: () => metrics?.recordRetry(),
-        },
+        signal,
       );
       vectors.push(...batchVectors);
     }
     return vectors;
   }
 
-  async function embedQuery(text, options) {
-    const [vector] = await embedBatch([text], options);
+  async function embedQuery(text, { signal } = {}) {
+    const [vector] = await withEmbeddingRetry(
+      () => embedBatch([text], { signal }),
+      signal,
+    );
     return vector;
   }
 

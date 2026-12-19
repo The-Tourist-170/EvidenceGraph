@@ -141,7 +141,7 @@ const workerSchema = z.object({
     .int()
     .min(10)
     .max(1_800)
-    .default(300),
+    .default(900),
   WORKER_LOCK_DURATION_MS: z.coerce
     .number()
     .int()

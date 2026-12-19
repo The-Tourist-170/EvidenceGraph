@@ -105,7 +105,11 @@ export async function withRetry(
       }
       attempt += 1;
       onRetry?.({ attempt, error });
-      await delay(baseDelayMs * 2 ** (attempt - 1), signal);
+      const providerDelayMs =
+        Number.isFinite(error?.retryAfterMs) && error.retryAfterMs > 0
+          ? error.retryAfterMs
+          : undefined;
+      await delay(providerDelayMs ?? baseDelayMs * 2 ** (attempt - 1), signal);
     }
   }
 }
